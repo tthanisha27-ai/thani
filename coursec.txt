@@ -1,0 +1,1617 @@
+import { useState, useEffect, useCallback } from "react";
+
+// ─── Utility: Simple SHA-256-like hash (deterministic for demo) ───────────────
+function hashPassword(password) {
+  let hash = 0;
+  const str = password + "SALT_EDU_2024";
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = (hash << 5) - hash + char;
+    hash |= 0;
+  }
+  return Math.abs(hash).toString(16).padStart(8, "0") + btoa(password.slice(0, 3)).replace(/=/g, "");
+}
+
+// ─── Initial Data ─────────────────────────────────────────────────────────────
+const INITIAL_COURSES = [
+  { id: 1, title: "Data Structures & Algorithms", code: "CS301", dept: "Computer Science", instructor: "Dr. Ananya Krishnan", duration: "16 weeks", credits: 4, fee: 4999, seats: 40, enrolled: 28, schedule: "Mon/Wed 10:00–11:30 AM", description: "Comprehensive study of data structures including arrays, linked lists, trees, graphs, and algorithm design paradigms.", level: "Intermediate", category: "Core", image: "💻", color: "#6366f1", syllabus: ["Week 1-2: Arrays & Strings", "Week 3-4: Linked Lists", "Week 5-6: Stacks & Queues", "Week 7-8: Trees & BST", "Week 9-10: Heaps & Graphs", "Week 11-12: Sorting Algorithms", "Week 13-14: Dynamic Programming", "Week 15-16: Final Project"] },
+  { id: 2, title: "Machine Learning Fundamentals", code: "AI401", dept: "Artificial Intelligence", instructor: "Prof. Rajan Mehta", duration: "14 weeks", credits: 4, fee: 6499, seats: 35, enrolled: 35, schedule: "Tue/Thu 2:00–3:30 PM", description: "Introduction to supervised, unsupervised learning, neural networks, and practical ML implementation using Python.", level: "Advanced", category: "Elective", image: "🧠", color: "#8b5cf6", syllabus: ["Week 1-2: ML Foundations", "Week 3-4: Linear Regression", "Week 5-6: Classification", "Week 7-8: Neural Networks", "Week 9-10: CNNs", "Week 11-12: NLP Basics", "Week 13-14: Capstone Project"] },
+  { id: 3, title: "Web Development Bootcamp", code: "WD201", dept: "Computer Science", instructor: "Ms. Priya Sundaram", duration: "12 weeks", credits: 3, fee: 3999, seats: 50, enrolled: 42, schedule: "Mon/Wed/Fri 9:00–10:00 AM", description: "Full-stack web development covering HTML, CSS, JavaScript, React, Node.js, and database integration.", level: "Beginner", category: "Elective", image: "🌐", color: "#06b6d4", syllabus: ["Week 1-2: HTML & CSS", "Week 3-4: JavaScript Basics", "Week 5-6: React Fundamentals", "Week 7-8: Node.js & Express", "Week 9-10: Databases", "Week 11-12: Deployment & Final Project"] },
+  { id: 4, title: "Database Management Systems", code: "DB302", dept: "Computer Science", instructor: "Dr. Suresh Babu", duration: "14 weeks", credits: 3, fee: 3499, seats: 45, enrolled: 30, schedule: "Tue/Thu 11:00 AM–12:30 PM", description: "Relational and NoSQL databases, SQL querying, normalization, transactions, and database design principles.", level: "Intermediate", category: "Core", image: "🗄️", color: "#10b981", syllabus: ["Week 1-2: DB Concepts", "Week 3-5: SQL Deep Dive", "Week 6-8: Normalization", "Week 9-10: Transactions", "Week 11-12: NoSQL", "Week 13-14: Project"] },
+  { id: 5, title: "Cloud Computing & DevOps", code: "CC501", dept: "Information Technology", instructor: "Mr. Karthik Nair", duration: "10 weeks", credits: 3, fee: 5999, seats: 30, enrolled: 18, schedule: "Wed/Fri 3:00–4:30 PM", description: "AWS, Azure, Docker, Kubernetes, CI/CD pipelines, and modern DevOps practices for enterprise applications.", level: "Advanced", category: "Elective", image: "☁️", color: "#f59e0b", syllabus: ["Week 1-2: Cloud Fundamentals", "Week 3-4: AWS Services", "Week 5-6: Docker & Containers", "Week 7-8: Kubernetes", "Week 9-10: CI/CD & Final Project"] },
+  { id: 6, title: "Cyber Security Essentials", code: "SEC401", dept: "Information Technology", instructor: "Dr. Meera Iyer", duration: "12 weeks", credits: 3, fee: 4499, seats: 35, enrolled: 22, schedule: "Mon/Thu 4:00–5:30 PM", description: "Network security, cryptography, ethical hacking, vulnerability assessment, and security best practices.", level: "Intermediate", category: "Elective", image: "🔐", color: "#ef4444", syllabus: ["Week 1-2: Security Fundamentals", "Week 3-4: Cryptography", "Week 5-6: Network Security", "Week 7-8: Ethical Hacking", "Week 9-10: Web Security", "Week 11-12: Incident Response"] },
+];
+
+const INITIAL_USERS = [
+  { id: 1, name: "Admin User", email: "admin@edu.com", passwordHash: hashPassword("admin123"), role: "admin", dept: "Administration", phone: "9876543210", joinDate: "2023-01-15", avatar: "AU", status: "active" },
+  { id: 2, name: "Arjun Sharma", email: "arjun@student.edu", passwordHash: hashPassword("pass123"), role: "student", dept: "Computer Science", phone: "9876543211", joinDate: "2023-07-20", rollNo: "CS2021001", semester: "5th", avatar: "AS", status: "active", enrolledCourses: [1, 3], bio: "Passionate about AI and Web Dev" },
+];
+
+const INITIAL_ENROLLMENTS = [
+  { id: 1, studentId: 2, courseId: 1, enrollDate: "2024-01-10", status: "active", paymentId: "PAY001", grade: "A", progress: 75 },
+  { id: 2, studentId: 2, courseId: 3, enrollDate: "2024-01-12", status: "active", paymentId: "PAY002", grade: "B+", progress: 60 },
+];
+
+const INITIAL_PAYMENTS = [
+  { id: "PAY001", studentId: 2, courseId: 1, amount: 4999, date: "2024-01-10", status: "success", method: "UPI", txnId: "TXN78901234" },
+  { id: "PAY002", studentId: 2, courseId: 3, amount: 3999, date: "2024-01-12", status: "success", method: "Card", txnId: "TXN78905678" },
+];
+
+const INITIAL_NOTIFICATIONS = [
+  { id: 1, userId: 2, type: "enrollment", title: "Enrollment Confirmed!", message: "You have successfully enrolled in Data Structures & Algorithms.", date: "2024-01-10", read: false, icon: "✅" },
+  { id: 2, userId: 2, type: "payment", title: "Payment Successful", message: "Payment of ₹4,999 received for CS301. Transaction ID: TXN78901234", date: "2024-01-10", read: false, icon: "💳" },
+  { id: 3, userId: 2, type: "reminder", title: "Class Reminder", message: "Data Structures class starts in 1 hour - Mon/Wed 10:00 AM", date: "2024-01-15", read: true, icon: "🔔" },
+];
+
+// ─── MAIN APP ─────────────────────────────────────────────────────────────────
+export default function App() {
+  const [page, setPage] = useState("landing");
+  const [currentUser, setCurrentUser] = useState(null);
+  const [users, setUsers] = useState(INITIAL_USERS);
+  const [courses, setCourses] = useState(INITIAL_COURSES);
+  const [enrollments, setEnrollments] = useState(INITIAL_ENROLLMENTS);
+  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
+  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [selectedCourse, setSelectedCourse] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [authMode, setAuthMode] = useState("login");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterDept, setFilterDept] = useState("All");
+
+  const showToast = useCallback((msg, type = "success") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const addNotification = useCallback((userId, type, title, message, icon) => {
+    const newNotif = { id: Date.now(), userId, type, title, message, date: new Date().toISOString().split("T")[0], read: false, icon };
+    setNotifications(prev => [newNotif, ...prev]);
+  }, []);
+
+  const unreadCount = notifications.filter(n => n.userId === currentUser?.id && !n.read).length;
+
+  const navigate = (pg, course = null) => {
+    setSelectedCourse(course);
+    setPage(pg);
+    window.scrollTo(0, 0);
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    navigate("landing");
+    showToast("Logged out successfully", "info");
+  };
+
+  // ─── RENDER ────────────────────────────────────────────────────────────────
+  return (
+    <div style={{ fontFamily: "'Outfit', sans-serif", background: "#0a0e1a", minHeight: "100vh", color: "#e2e8f0" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #0a0e1a; } ::-webkit-scrollbar-thumb { background: #6366f1; border-radius: 3px; }
+        .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; border: none; padding: 12px 28px; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: 'Outfit', sans-serif; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(99,102,241,0.4); }
+        .btn-secondary { background: transparent; color: #6366f1; border: 2px solid #6366f1; padding: 10px 24px; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: 'Outfit', sans-serif; }
+        .btn-secondary:hover { background: #6366f1; color: white; }
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; padding: 10px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: 'Outfit', sans-serif; }
+        .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 20px; padding: 24px; backdrop-filter: blur(10px); transition: all 0.3s; }
+        .card:hover { border-color: rgba(99,102,241,0.3); transform: translateY(-3px); box-shadow: 0 12px 40px rgba(0,0,0,0.3); }
+        .input-field { width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 12px 16px; color: #e2e8f0; font-size: 14px; font-family: 'Outfit', sans-serif; transition: all 0.2s; }
+        .input-field:focus { outline: none; border-color: #6366f1; background: rgba(99,102,241,0.08); box-shadow: 0 0 0 3px rgba(99,102,241,0.15); }
+        .input-field::placeholder { color: rgba(226,232,240,0.35); }
+        .badge { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .badge-green { background: rgba(16,185,129,0.15); color: #10b981; }
+        .badge-blue { background: rgba(99,102,241,0.15); color: #818cf8; }
+        .badge-orange { background: rgba(245,158,11,0.15); color: #f59e0b; }
+        .badge-red { background: rgba(239,68,68,0.15); color: #ef4444; }
+        .nav-link { color: #94a3b8; text-decoration: none; font-weight: 500; font-size: 14px; cursor: pointer; transition: color 0.2s; padding: 8px 12px; border-radius: 8px; }
+        .nav-link:hover, .nav-link.active { color: #e2e8f0; background: rgba(255,255,255,0.06); }
+        .sidebar-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; cursor: pointer; color: #94a3b8; font-weight: 500; font-size: 14px; transition: all 0.2s; text-decoration: none; }
+        .sidebar-item:hover, .sidebar-item.active { background: linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.1)); color: #e2e8f0; border-left: 3px solid #6366f1; }
+        .stat-card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 20px; }
+        .progress-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+        label { display: block; color: #94a3b8; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+        select.input-field option { background: #1e293b; color: #e2e8f0; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        .animate-fadeIn { animation: fadeIn 0.5s ease forwards; }
+        .animate-float { animation: float 4s ease-in-out infinite; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        @media (max-width: 768px) { .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; } }
+        .toast { position: fixed; bottom: 30px; right: 30px; z-index: 9999; padding: 14px 20px; border-radius: 14px; font-weight: 600; font-size: 14px; backdrop-filter: blur(20px); animation: fadeIn 0.3s ease; box-shadow: 0 8px 30px rgba(0,0,0,0.4); display: flex; align-items: center; gap: 10px; }
+        .glow { box-shadow: 0 0 30px rgba(99,102,241,0.3); }
+        table { width: 100%; border-collapse: collapse; }
+        th { padding: 12px 16px; text-align: left; font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid rgba(255,255,255,0.06); }
+        td { padding: 14px 16px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+        tr:hover td { background: rgba(255,255,255,0.02); }
+        .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s; border: 1px solid transparent; }
+        .chip.active { background: #6366f1; color: white; }
+        .chip:not(.active) { background: rgba(255,255,255,0.05); color: #94a3b8; border-color: rgba(255,255,255,0.1); }
+        .chip:not(.active):hover { background: rgba(99,102,241,0.15); color: #818cf8; }
+      `}</style>
+
+      {/* Toast */}
+      {toast && (
+        <div className="toast" style={{ background: toast.type === "success" ? "rgba(16,185,129,0.9)" : toast.type === "error" ? "rgba(239,68,68,0.9)" : "rgba(99,102,241,0.9)" }}>
+          {toast.type === "success" ? "✅" : toast.type === "error" ? "❌" : "ℹ️"} {toast.msg}
+        </div>
+      )}
+
+      {page === "landing" && <LandingPage navigate={navigate} setAuthMode={setAuthMode} courses={courses} />}
+      {page === "auth" && <AuthPage authMode={authMode} setAuthMode={setAuthMode} users={users} setUsers={setUsers} setCurrentUser={setCurrentUser} navigate={navigate} showToast={showToast} hashPassword={hashPassword} />}
+      {page === "browse" && <BrowseCourses courses={courses} navigate={navigate} searchQuery={searchQuery} setSearchQuery={setSearchQuery} filterDept={filterDept} setFilterDept={setFilterDept} currentUser={currentUser} enrollments={enrollments} />}
+      {page === "courseDetail" && selectedCourse && <CourseDetail course={selectedCourse} navigate={navigate} currentUser={currentUser} enrollments={enrollments} showToast={showToast} />}
+      {page === "payment" && selectedCourse && <PaymentPage course={selectedCourse} currentUser={currentUser} navigate={navigate} enrollments={enrollments} setEnrollments={setEnrollments} payments={payments} setPayments={setPayments} users={users} setUsers={setUsers} courses={courses} setCourses={setCourses} showToast={showToast} addNotification={addNotification} />}
+      {(page === "dashboard" || page === "myProfile" || page === "myEnrollments" || page === "myPayments" || page === "notifications" || page === "admin" || page === "adminUsers" || page === "adminCourses" || page === "adminPayments" || page === "adminEnrollments" || page === "addCourse" || page === "editCourse") && (
+        <DashboardLayout page={page} navigate={navigate} currentUser={currentUser} handleLogout={handleLogout} unreadCount={unreadCount}>
+          {page === "dashboard" && <StudentDashboard currentUser={currentUser} enrollments={enrollments} courses={courses} payments={payments} notifications={notifications} navigate={navigate} />}
+          {page === "myProfile" && <MyProfile currentUser={currentUser} setCurrentUser={setCurrentUser} users={users} setUsers={setUsers} showToast={showToast} hashPassword={hashPassword} />}
+          {page === "myEnrollments" && <MyEnrollments currentUser={currentUser} enrollments={enrollments} courses={courses} navigate={navigate} />}
+          {page === "myPayments" && <MyPayments currentUser={currentUser} payments={payments} courses={courses} />}
+          {page === "notifications" && <NotificationsPage notifications={notifications} setNotifications={setNotifications} currentUser={currentUser} />}
+          {page === "admin" && <AdminDashboard users={users} courses={courses} enrollments={enrollments} payments={payments} navigate={navigate} />}
+          {page === "adminUsers" && <AdminUsers users={users} setUsers={setUsers} showToast={showToast} />}
+          {page === "adminCourses" && <AdminCourses courses={courses} navigate={navigate} setCourses={setCourses} showToast={showToast} />}
+          {page === "adminPayments" && <AdminPayments payments={payments} users={users} courses={courses} />}
+          {page === "adminEnrollments" && <AdminEnrollments enrollments={enrollments} users={users} courses={courses} />}
+          {(page === "addCourse" || page === "editCourse") && <AddEditCourse navigate={navigate} courses={courses} setCourses={setCourses} selectedCourse={selectedCourse} showToast={showToast} mode={page === "addCourse" ? "add" : "edit"} />}
+        </DashboardLayout>
+      )}
+      {page === "forgotPassword" && <ForgotPassword navigate={navigate} users={users} setUsers={setUsers} showToast={showToast} hashPassword={hashPassword} />}
+    </div>
+  );
+}
+
+// ─── LANDING PAGE ─────────────────────────────────────────────────────────────
+function LandingPage({ navigate, setAuthMode, courses }) {
+  return (
+    <div>
+      {/* Navbar */}
+      <nav style={{ position: "sticky", top: 0, zIndex: 100, background: "rgba(10,14,26,0.85)", backdropFilter: "blur(20px)", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "0 40px" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ width: 36, height: 36, background: "linear-gradient(135deg, #6366f1, #8b5cf6)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🎓</div>
+            <span style={{ fontSize: 20, fontWeight: 800, background: "linear-gradient(135deg, #818cf8, #c4b5fd)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>EduPortal</span>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <span className="nav-link" onClick={() => navigate("browse")}>Browse Courses</span>
+            <span className="nav-link" onClick={() => { setAuthMode("login"); navigate("auth"); }}>Login</span>
+            <button className="btn-primary" style={{ padding: "8px 20px", fontSize: 13 }} onClick={() => { setAuthMode("register"); navigate("auth"); }}>Get Started</button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Hero */}
+      <div style={{ position: "relative", overflow: "hidden", padding: "100px 40px 80px", textAlign: "center" }}>
+        <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 50% 30%, rgba(99,102,241,0.15) 0%, transparent 65%), radial-gradient(ellipse at 80% 80%, rgba(139,92,246,0.1) 0%, transparent 50%)" }} />
+        <div style={{ position: "relative", maxWidth: 800, margin: "0 auto" }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.3)", borderRadius: 20, padding: "6px 16px", marginBottom: 24, fontSize: 13, color: "#818cf8" }}>
+            <span>✨</span> Trusted by 10,000+ students across India
+          </div>
+          <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: "clamp(36px, 6vw, 68px)", fontWeight: 900, lineHeight: 1.1, marginBottom: 24 }}>
+            Your Academic<br />
+            <span style={{ background: "linear-gradient(135deg, #818cf8, #c4b5fd, #f472b6)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Journey Starts Here</span>
+          </h1>
+          <p style={{ fontSize: 18, color: "#94a3b8", lineHeight: 1.7, marginBottom: 40, maxWidth: 580, margin: "0 auto 40px" }}>
+            Enroll in cutting-edge courses, track your progress, and build skills that matter — all in one seamless platform built for college students.
+          </p>
+          <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
+            <button className="btn-primary" style={{ fontSize: 16, padding: "14px 32px" }} onClick={() => { setAuthMode("register"); navigate("auth"); }}>🚀 Start Learning Free</button>
+            <button className="btn-secondary" onClick={() => navigate("browse")}>Browse Courses →</button>
+          </div>
+          <div style={{ display: "flex", justifyContent: "center", gap: 40, marginTop: 60, flexWrap: "wrap" }}>
+            {[["50+", "Courses"], ["10K+", "Students"], ["95%", "Pass Rate"], ["4.8★", "Rating"]].map(([num, label]) => (
+              <div key={label} style={{ textAlign: "center" }}>
+                <div style={{ fontSize: 28, fontWeight: 800, color: "#818cf8" }}>{num}</div>
+                <div style={{ fontSize: 13, color: "#64748b" }}>{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Featured Courses */}
+      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 40px 80px" }}>
+        <div style={{ textAlign: "center", marginBottom: 40 }}>
+          <h2 style={{ fontSize: 36, fontWeight: 800, marginBottom: 10 }}>Popular Courses</h2>
+          <p style={{ color: "#64748b" }}>Handpicked by our academic advisors</p>
+        </div>
+        <div className="grid-3" style={{ gap: 24 }}>
+          {courses.slice(0, 3).map(course => (
+            <div key={course.id} className="card" style={{ cursor: "pointer", overflow: "hidden" }} onClick={() => navigate("courseDetail", course)}>
+              <div style={{ height: 120, background: `linear-gradient(135deg, ${course.color}22, ${course.color}44)`, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48, marginBottom: 20, border: `1px solid ${course.color}33` }}>
+                {course.image}
+              </div>
+              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                <span className="badge badge-blue">{course.code}</span>
+                <span className="badge" style={{ background: `${course.color}22`, color: course.color }}>{course.level}</span>
+              </div>
+              <h3 style={{ fontSize: 17, fontWeight: 700, marginBottom: 8 }}>{course.title}</h3>
+              <p style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5, marginBottom: 16 }}>{course.description.slice(0, 80)}...</p>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: "#818cf8" }}>₹{course.fee.toLocaleString()}</span>
+                <span style={{ fontSize: 13, color: "#64748b" }}>{course.duration}</span>
+              </div>
+              <div style={{ marginTop: 12 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginBottom: 6 }}>
+                  <span>{course.enrolled}/{course.seats} enrolled</span>
+                  <span>{Math.round(course.enrolled / course.seats * 100)}% full</span>
+                </div>
+                <div className="progress-bar">
+                  <div className="progress-fill" style={{ width: `${course.enrolled / course.seats * 100}%`, background: course.color }} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{ textAlign: "center", marginTop: 32 }}>
+          <button className="btn-secondary" onClick={() => navigate("browse")}>View All Courses →</button>
+        </div>
+      </div>
+
+      {/* Features */}
+      <div style={{ background: "rgba(255,255,255,0.02)", borderTop: "1px solid rgba(255,255,255,0.06)", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "80px 40px" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <h2 style={{ textAlign: "center", fontSize: 36, fontWeight: 800, marginBottom: 50 }}>Everything You Need</h2>
+          <div className="grid-4">
+            {[
+              { icon: "🔐", title: "Secure Auth", desc: "Bcrypt-hashed passwords, forgot password flow, session management" },
+              { icon: "📚", title: "Rich Courses", desc: "Detailed syllabus, instructor info, schedules, and seat availability" },
+              { icon: "💳", title: "Easy Payment", desc: "UPI, Card, Net Banking — instant confirmation with receipts" },
+              { icon: "📊", title: "Live Dashboard", desc: "Track enrollment, progress, grades, and payment history" },
+              { icon: "🔔", title: "Notifications", desc: "Real-time alerts for enrollments, payments, and class reminders" },
+              { icon: "👨‍💼", title: "Admin Panel", desc: "Manage courses, users, enrollments, and view analytics" },
+              { icon: "📱", title: "My Profile", desc: "Update personal info, photo, department, and academic details" },
+              { icon: "🎯", title: "Smart Browse", desc: "Filter by department, level, fee range and search by keyword" },
+            ].map(f => (
+              <div key={f.title} className="card" style={{ textAlign: "center" }}>
+                <div style={{ fontSize: 36, marginBottom: 12 }}>{f.icon}</div>
+                <h3 style={{ fontWeight: 700, marginBottom: 8, fontSize: 16 }}>{f.title}</h3>
+                <p style={{ fontSize: 13, color: "#64748b", lineHeight: 1.5 }}>{f.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <footer style={{ padding: "40px", textAlign: "center", color: "#334155", fontSize: 14 }}>
+        <div style={{ fontSize: 20, fontWeight: 800, color: "#475569", marginBottom: 8 }}>🎓 EduPortal</div>
+        <p>© 2024 EduPortal. Built for college students. | <span style={{ color: "#6366f1", cursor: "pointer" }} onClick={() => navigate("browse")}>Browse Courses</span></p>
+        <p style={{ marginTop: 8, fontSize: 12 }}>Demo credentials — Student: arjun@student.edu / pass123 &nbsp;|&nbsp; Admin: admin@edu.com / admin123</p>
+      </footer>
+    </div>
+  );
+}
+
+// ─── AUTH PAGE ────────────────────────────────────────────────────────────────
+function AuthPage({ authMode, setAuthMode, users, setUsers, setCurrentUser, navigate, showToast, hashPassword }) {
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "", phone: "", rollNo: "", dept: "Computer Science", semester: "1st" });
+  const [showPwd, setShowPwd] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
+
+  const validate = () => {
+    const e = {};
+    if (!form.email.includes("@")) e.email = "Valid email required";
+    if (form.password.length < 6) e.password = "Password must be 6+ characters";
+    if (authMode === "register") {
+      if (!form.name.trim()) e.name = "Name is required";
+      if (form.password !== form.confirmPassword) e.confirmPassword = "Passwords don't match";
+      if (!form.phone.match(/^\d{10}$/)) e.phone = "10-digit phone required";
+    }
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSubmit = () => {
+    if (!validate()) return;
+    setLoading(true);
+    setTimeout(() => {
+      setLoading(false);
+      if (authMode === "login") {
+        const user = users.find(u => u.email === form.email);
+        if (!user || user.passwordHash !== hashPassword(form.password)) { showToast("Invalid email or password", "error"); return; }
+        setCurrentUser(user);
+        showToast(`Welcome back, ${user.name}! 👋`, "success");
+        navigate(user.role === "admin" ? "admin" : "dashboard");
+      } else {
+        if (users.find(u => u.email === form.email)) { showToast("Email already registered", "error"); return; }
+        const newUser = { id: Date.now(), name: form.name, email: form.email, passwordHash: hashPassword(form.password), role: "student", dept: form.dept, phone: form.phone, rollNo: form.rollNo || `STU${Date.now().toString().slice(-6)}`, semester: form.semester, joinDate: new Date().toISOString().split("T")[0], avatar: form.name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2), status: "active", enrolledCourses: [], bio: "" };
+        setUsers(prev => [...prev, newUser]);
+        setCurrentUser(newUser);
+        showToast("Account created successfully! 🎉", "success");
+        navigate("dashboard");
+      }
+    }, 800);
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "radial-gradient(ellipse at 30% 50%, rgba(99,102,241,0.1) 0%, transparent 60%)" }}>
+      <div style={{ width: "100%", maxWidth: 460 }}>
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div style={{ fontSize: 48, marginBottom: 8 }}>🎓</div>
+          <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 6 }}>{authMode === "login" ? "Welcome Back" : "Create Account"}</h1>
+          <p style={{ color: "#64748b", fontSize: 14 }}>{authMode === "login" ? "Sign in to your EduPortal account" : "Join thousands of college students"}</p>
+        </div>
+        <div className="card" style={{ padding: 32 }}>
+          {authMode === "register" && (
+            <>
+              <Field label="Full Name" error={errors.name}>
+                <input className="input-field" placeholder="e.g. Arjun Sharma" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} />
+              </Field>
+              <div className="grid-2" style={{ marginBottom: 0 }}>
+                <Field label="Roll Number (Optional)">
+                  <input className="input-field" placeholder="CS2021001" value={form.rollNo} onChange={e => setForm(p => ({ ...p, rollNo: e.target.value }))} />
+                </Field>
+                <Field label="Department">
+                  <select className="input-field" value={form.dept} onChange={e => setForm(p => ({ ...p, dept: e.target.value }))}>
+                    {["Computer Science", "Information Technology", "Artificial Intelligence", "Electronics", "Mechanical", "Civil"].map(d => <option key={d}>{d}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <div className="grid-2">
+                <Field label="Phone Number" error={errors.phone}>
+                  <input className="input-field" placeholder="10-digit mobile" value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} />
+                </Field>
+                <Field label="Current Semester">
+                  <select className="input-field" value={form.semester} onChange={e => setForm(p => ({ ...p, semester: e.target.value }))}>
+                    {["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"].map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </Field>
+              </div>
+            </>
+          )}
+          <Field label="Email Address" error={errors.email}>
+            <input className="input-field" type="email" placeholder="you@student.edu" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} />
+          </Field>
+          <Field label="Password" error={errors.password}>
+            <div style={{ position: "relative" }}>
+              <input className="input-field" type={showPwd ? "text" : "password"} placeholder="Min 6 characters" value={form.password} onChange={e => setForm(p => ({ ...p, password: e.target.value }))} style={{ paddingRight: 44 }} />
+              <button onClick={() => setShowPwd(!showPwd)} style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: 16 }}>{showPwd ? "🙈" : "👁️"}</button>
+            </div>
+          </Field>
+          {authMode === "register" && (
+            <Field label="Confirm Password" error={errors.confirmPassword}>
+              <input className="input-field" type="password" placeholder="Repeat password" value={form.confirmPassword} onChange={e => setForm(p => ({ ...p, confirmPassword: e.target.value }))} />
+            </Field>
+          )}
+          {authMode === "login" && (
+            <div style={{ textAlign: "right", marginBottom: 20, marginTop: -8 }}>
+              <span style={{ color: "#6366f1", cursor: "pointer", fontSize: 13, fontWeight: 500 }} onClick={() => navigate("forgotPassword")}>Forgot Password?</span>
+            </div>
+          )}
+          <button className="btn-primary" style={{ width: "100%", padding: 14, fontSize: 15, marginTop: 8 }} onClick={handleSubmit} disabled={loading}>
+            {loading ? "⏳ Processing..." : authMode === "login" ? "🔓 Sign In" : "🎉 Create Account"}
+          </button>
+          <p style={{ textAlign: "center", marginTop: 20, fontSize: 14, color: "#64748b" }}>
+            {authMode === "login" ? "Don't have an account? " : "Already have an account? "}
+            <span style={{ color: "#818cf8", cursor: "pointer", fontWeight: 600 }} onClick={() => { setAuthMode(authMode === "login" ? "register" : "login"); setErrors({}); }}>
+              {authMode === "login" ? "Register" : "Sign In"}
+            </span>
+          </p>
+          <div style={{ marginTop: 20, padding: "12px 16px", background: "rgba(99,102,241,0.08)", borderRadius: 10, fontSize: 12, color: "#64748b" }}>
+            <strong style={{ color: "#818cf8" }}>Demo Credentials:</strong><br />
+            Student: arjun@student.edu / pass123<br />
+            Admin: admin@edu.com / admin123
+          </div>
+        </div>
+        <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: "#475569", cursor: "pointer" }} onClick={() => navigate("landing")}>← Back to Home</p>
+      </div>
+    </div>
+  );
+}
+
+// ─── FORGOT PASSWORD ──────────────────────────────────────────────────────────
+function ForgotPassword({ navigate, users, setUsers, showToast, hashPassword }) {
+  const [step, setStep] = useState(1);
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [enteredOtp, setEnteredOtp] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [confPwd, setConfPwd] = useState("");
+
+  const sendOtp = () => {
+    const user = users.find(u => u.email === email);
+    if (!user) { showToast("Email not found", "error"); return; }
+    const generated = Math.floor(100000 + Math.random() * 900000).toString();
+    setOtp(generated);
+    setStep(2);
+    showToast(`OTP sent! (Demo OTP: ${generated}) 📧`, "info");
+  };
+
+  const verifyOtp = () => {
+    if (enteredOtp === otp) { setStep(3); }
+    else showToast("Incorrect OTP", "error");
+  };
+
+  const resetPwd = () => {
+    if (newPwd.length < 6) { showToast("Min 6 characters", "error"); return; }
+    if (newPwd !== confPwd) { showToast("Passwords don't match", "error"); return; }
+    setUsers(prev => prev.map(u => u.email === email ? { ...u, passwordHash: hashPassword(newPwd) } : u));
+    showToast("Password reset successfully! 🔐", "success");
+    navigate("auth");
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div style={{ width: "100%", maxWidth: 420 }}>
+        <div style={{ textAlign: "center", marginBottom: 28 }}>
+          <div style={{ fontSize: 48 }}>🔐</div>
+          <h2 style={{ fontWeight: 800, marginTop: 8 }}>Reset Password</h2>
+          <p style={{ color: "#64748b", fontSize: 14, marginTop: 4 }}>Step {step} of 3</p>
+        </div>
+        <div className="card" style={{ padding: 32 }}>
+          {step === 1 && (
+            <>
+              <Field label="Registered Email">
+                <input className="input-field" type="email" placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} />
+              </Field>
+              <button className="btn-primary" style={{ width: "100%", marginTop: 8 }} onClick={sendOtp}>Send OTP 📧</button>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <p style={{ color: "#64748b", fontSize: 14, marginBottom: 16 }}>Enter the 6-digit OTP sent to your email (check the toast notification for demo)</p>
+              <Field label="Enter OTP">
+                <input className="input-field" placeholder="6-digit OTP" value={enteredOtp} onChange={e => setEnteredOtp(e.target.value)} style={{ letterSpacing: 8, textAlign: "center", fontSize: 20 }} />
+              </Field>
+              <button className="btn-primary" style={{ width: "100%", marginTop: 8 }} onClick={verifyOtp}>Verify OTP ✅</button>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <Field label="New Password">
+                <input className="input-field" type="password" placeholder="New password" value={newPwd} onChange={e => setNewPwd(e.target.value)} />
+              </Field>
+              <Field label="Confirm Password">
+                <input className="input-field" type="password" placeholder="Confirm password" value={confPwd} onChange={e => setConfPwd(e.target.value)} />
+              </Field>
+              <button className="btn-primary" style={{ width: "100%", marginTop: 8 }} onClick={resetPwd}>Reset Password 🔐</button>
+            </>
+          )}
+          <p style={{ textAlign: "center", marginTop: 16, color: "#6366f1", cursor: "pointer", fontSize: 13 }} onClick={() => navigate("auth")}>← Back to Login</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── BROWSE COURSES ───────────────────────────────────────────────────────────
+function BrowseCourses({ courses, navigate, searchQuery, setSearchQuery, filterDept, setFilterDept, currentUser, enrollments }) {
+  const [filterLevel, setFilterLevel] = useState("All");
+  const depts = ["All", ...new Set(courses.map(c => c.dept))];
+  const levels = ["All", "Beginner", "Intermediate", "Advanced"];
+
+  const filtered = courses.filter(c => {
+    const q = searchQuery.toLowerCase();
+    const matchSearch = c.title.toLowerCase().includes(q) || c.code.toLowerCase().includes(q) || c.instructor.toLowerCase().includes(q) || c.dept.toLowerCase().includes(q);
+    const matchDept = filterDept === "All" || c.dept === filterDept;
+    const matchLevel = filterLevel === "All" || c.level === filterLevel;
+    return matchSearch && matchDept && matchLevel;
+  });
+
+  const isEnrolled = (courseId) => currentUser && enrollments.some(e => e.studentId === currentUser.id && e.courseId === courseId);
+
+  return (
+    <div style={{ minHeight: "100vh" }}>
+      {/* Header */}
+      <div style={{ background: "rgba(255,255,255,0.02)", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "16px 40px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => navigate("landing")}>
+          <div style={{ width: 32, height: 32, background: "linear-gradient(135deg,#6366f1,#8b5cf6)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>🎓</div>
+          <span style={{ fontWeight: 800, fontSize: 18 }}>EduPortal</span>
+        </div>
+        <div style={{ display: "flex", gap: 12 }}>
+          {currentUser ? (
+            <button className="btn-primary" style={{ padding: "8px 18px", fontSize: 13 }} onClick={() => navigate(currentUser.role === "admin" ? "admin" : "dashboard")}>Dashboard →</button>
+          ) : (
+            <button className="btn-primary" style={{ padding: "8px 18px", fontSize: 13 }} onClick={() => navigate("auth")}>Sign In</button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "40px" }}>
+        <div style={{ marginBottom: 32 }}>
+          <h1 style={{ fontSize: 36, fontWeight: 800, marginBottom: 8 }}>Browse Courses</h1>
+          <p style={{ color: "#64748b" }}>{filtered.length} courses available</p>
+        </div>
+
+        {/* Search & Filters */}
+        <div style={{ display: "flex", gap: 12, marginBottom: 24, flexWrap: "wrap" }}>
+          <input className="input-field" placeholder="🔍 Search by title, code, instructor..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} style={{ flex: 1, minWidth: 250 }} />
+        </div>
+        <div style={{ display: "flex", gap: 8, marginBottom: 32, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13, color: "#64748b", alignSelf: "center", marginRight: 4 }}>Dept:</span>
+          {depts.map(d => <span key={d} className={`chip ${filterDept === d ? "active" : ""}`} onClick={() => setFilterDept(d)}>{d}</span>)}
+          <span style={{ fontSize: 13, color: "#64748b", alignSelf: "center", marginLeft: 12, marginRight: 4 }}>Level:</span>
+          {levels.map(l => <span key={l} className={`chip ${filterLevel === l ? "active" : ""}`} onClick={() => setFilterLevel(l)}>{l}</span>)}
+        </div>
+
+        <div className="grid-3" style={{ gap: 28 }}>
+          {filtered.map(course => (
+            <div key={course.id} className="card" style={{ cursor: "pointer", overflow: "hidden", position: "relative" }} onClick={() => navigate("courseDetail", course)}>
+              {isEnrolled(course.id) && <div style={{ position: "absolute", top: 16, right: 16, background: "#10b981", color: "white", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 10 }}>ENROLLED</div>}
+              {course.enrolled >= course.seats && <div style={{ position: "absolute", top: 16, right: 16, background: "#ef4444", color: "white", fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 10 }}>FULL</div>}
+              <div style={{ height: 100, background: `linear-gradient(135deg, ${course.color}22, ${course.color}44)`, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 44, marginBottom: 16, border: `1px solid ${course.color}33` }}>{course.image}</div>
+              <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+                <span className="badge badge-blue">{course.code}</span>
+                <span className="badge" style={{ background: `${course.color}22`, color: course.color }}>{course.level}</span>
+                <span className="badge badge-green">{course.category}</span>
+              </div>
+              <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{course.title}</h3>
+              <p style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>👨‍🏫 {course.instructor}</p>
+              <p style={{ fontSize: 12, color: "#64748b", marginBottom: 12 }}>🏛️ {course.dept}</p>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <span style={{ fontSize: 22, fontWeight: 800, color: "#818cf8" }}>₹{course.fee.toLocaleString()}</span>
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontSize: 12, color: "#64748b" }}>{course.duration}</div>
+                  <div style={{ fontSize: 12, color: "#64748b" }}>{course.credits} credits</div>
+                </div>
+              </div>
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginBottom: 5 }}>
+                  <span>Seats: {course.seats - course.enrolled} left</span>
+                  <span>{Math.round(course.enrolled / course.seats * 100)}% full</span>
+                </div>
+                <div className="progress-bar">
+                  <div className="progress-fill" style={{ width: `${course.enrolled / course.seats * 100}%`, background: course.color }} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        {filtered.length === 0 && <div style={{ textAlign: "center", padding: "60px 20px", color: "#64748b" }}><div style={{ fontSize: 48 }}>🔍</div><p style={{ marginTop: 12 }}>No courses match your search</p></div>}
+      </div>
+    </div>
+  );
+}
+
+// ─── COURSE DETAIL ────────────────────────────────────────────────────────────
+function CourseDetail({ course, navigate, currentUser, enrollments }) {
+  const isEnrolled = currentUser && enrollments.some(e => e.studentId === currentUser.id && e.courseId === course.id);
+  const isFull = course.enrolled >= course.seats;
+  const [activeTab, setActiveTab] = useState("overview");
+
+  return (
+    <div style={{ minHeight: "100vh" }}>
+      <div style={{ background: "rgba(255,255,255,0.02)", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "16px 40px", display: "flex", alignItems: "center", gap: 16 }}>
+        <button onClick={() => navigate("browse")} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: 14 }}>← Back</button>
+        <span style={{ color: "#334155" }}>/</span>
+        <span style={{ fontSize: 14, color: "#94a3b8" }}>{course.title}</span>
+      </div>
+
+      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "40px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: 40, alignItems: "start" }}>
+          {/* Left */}
+          <div>
+            <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
+              <span className="badge badge-blue">{course.code}</span>
+              <span className="badge" style={{ background: `${course.color}22`, color: course.color }}>{course.level}</span>
+              <span className="badge badge-green">{course.category}</span>
+              <span className="badge badge-orange">{course.dept}</span>
+            </div>
+            <h1 style={{ fontSize: 36, fontWeight: 900, marginBottom: 16, lineHeight: 1.2 }}>{course.title}</h1>
+            <p style={{ color: "#94a3b8", fontSize: 16, lineHeight: 1.7, marginBottom: 28 }}>{course.description}</p>
+
+            {/* Tabs */}
+            <div style={{ display: "flex", gap: 4, marginBottom: 28, borderBottom: "1px solid rgba(255,255,255,0.08)", paddingBottom: 0 }}>
+              {["overview", "syllabus", "instructor"].map(t => (
+                <button key={t} onClick={() => setActiveTab(t)} style={{ background: "none", border: "none", color: activeTab === t ? "#818cf8" : "#64748b", fontWeight: activeTab === t ? 700 : 500, fontSize: 14, cursor: "pointer", padding: "8px 16px", borderBottom: activeTab === t ? "2px solid #818cf8" : "2px solid transparent", fontFamily: "'Outfit', sans-serif", textTransform: "capitalize" }}>{t}</button>
+              ))}
+            </div>
+
+            {activeTab === "overview" && (
+              <div className="grid-2">
+                {[
+                  ["📅", "Duration", course.duration], ["📆", "Schedule", course.schedule], ["🎓", "Credits", `${course.credits} Credit Hours`], ["👥", "Enrollment", `${course.enrolled}/${course.seats} students`], ["📊", "Level", course.level], ["🏛️", "Department", course.dept],
+                ].map(([icon, label, value]) => (
+                  <div key={label} className="stat-card">
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>{icon}</div>
+                    <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>{label}</div>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>{value}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activeTab === "syllabus" && (
+              <div>
+                {course.syllabus.map((item, i) => (
+                  <div key={i} style={{ display: "flex", gap: 16, padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                    <div style={{ width: 32, height: 32, background: `${course.color}22`, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700, color: course.color, flexShrink: 0 }}>{i + 1}</div>
+                    <div style={{ fontSize: 15, fontWeight: 500, alignSelf: "center" }}>{item}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activeTab === "instructor" && (
+              <div className="card">
+                <div style={{ display: "flex", gap: 20, alignItems: "center" }}>
+                  <div style={{ width: 72, height: 72, background: `linear-gradient(135deg, ${course.color}, ${course.color}88)`, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 }}>👨‍🏫</div>
+                  <div>
+                    <h3 style={{ fontSize: 22, fontWeight: 800 }}>{course.instructor}</h3>
+                    <p style={{ color: "#64748b", marginTop: 4 }}>Department of {course.dept}</p>
+                    <p style={{ color: "#64748b", fontSize: 13, marginTop: 4 }}>PhD in Computer Science | 10+ years experience</p>
+                  </div>
+                </div>
+                <div style={{ marginTop: 20, padding: "16px", background: "rgba(255,255,255,0.03)", borderRadius: 12 }}>
+                  <p style={{ color: "#94a3b8", lineHeight: 1.7 }}>Expert in {course.dept} with extensive research and industry experience. Specializes in practical, project-based teaching methodology to ensure students gain real-world skills.</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right - Enrollment Card */}
+          <div style={{ position: "sticky", top: 20 }}>
+            <div className="card glow" style={{ padding: 28 }}>
+              <div style={{ height: 140, background: `linear-gradient(135deg, ${course.color}22, ${course.color}44)`, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 60, marginBottom: 20, border: `1px solid ${course.color}33` }}>{course.image}</div>
+              <div style={{ fontSize: 36, fontWeight: 900, marginBottom: 4, color: "#818cf8" }}>₹{course.fee.toLocaleString()}</div>
+              <div style={{ color: "#64748b", fontSize: 13, marginBottom: 24 }}>One-time payment • Lifetime access</div>
+
+              {isEnrolled ? (
+                <div style={{ textAlign: "center", padding: "12px", background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.3)", borderRadius: 12, color: "#10b981", fontWeight: 700 }}>✅ Already Enrolled</div>
+              ) : isFull ? (
+                <div style={{ textAlign: "center", padding: "12px", background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", borderRadius: 12, color: "#ef4444", fontWeight: 700 }}>❌ Course Full</div>
+              ) : (
+                <button className="btn-primary" style={{ width: "100%", padding: 14, fontSize: 15 }} onClick={() => { if (!currentUser) { navigate("auth"); } else { navigate("payment", course); } }}>
+                  {currentUser ? "🎓 Enroll Now" : "🔓 Login to Enroll"}
+                </button>
+              )}
+
+              <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+                {[["📅", "Duration", course.duration], ["📆", "Schedule", course.schedule], ["🎓", "Credits", `${course.credits} credits`], ["👥", "Seats Left", `${course.seats - course.enrolled} / ${course.seats}`]].map(([icon, label, value]) => (
+                  <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", fontSize: 14 }}>
+                    <span style={{ color: "#64748b" }}>{icon} {label}</span>
+                    <span style={{ fontWeight: 600 }}>{value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── PAYMENT PAGE ─────────────────────────────────────────────────────────────
+function PaymentPage({ course, currentUser, navigate, enrollments, setEnrollments, payments, setPayments, users, setUsers, courses, setCourses, showToast, addNotification }) {
+  const [method, setMethod] = useState("UPI");
+  const [upiId, setUpiId] = useState("");
+  const [cardNo, setCardNo] = useState("");
+  const [cardName, setCardName] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [cvv, setCvv] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [step, setStep] = useState(1); // 1=details 2=processing 3=success
+
+  const txnId = `TXN${Date.now().toString().slice(-8)}`;
+
+  const handlePay = () => {
+    if (method === "UPI" && !upiId.includes("@")) { showToast("Enter valid UPI ID", "error"); return; }
+    if (method === "Card" && (cardNo.replace(/\s/g, "").length < 16 || !cardName || expiry.length < 4 || cvv.length < 3)) { showToast("Fill all card details", "error"); return; }
+    setLoading(true);
+    setStep(2);
+    setTimeout(() => {
+      const payId = `PAY${Date.now().toString().slice(-6)}`;
+      const newPayment = { id: payId, studentId: currentUser.id, courseId: course.id, amount: course.fee, date: new Date().toISOString().split("T")[0], status: "success", method, txnId };
+      const newEnrollment = { id: Date.now(), studentId: currentUser.id, courseId: course.id, enrollDate: new Date().toISOString().split("T")[0], status: "active", paymentId: payId, grade: "-", progress: 0 };
+      setPayments(prev => [...prev, newPayment]);
+      setEnrollments(prev => [...prev, newEnrollment]);
+      setUsers(prev => prev.map(u => u.id === currentUser.id ? { ...u, enrolledCourses: [...(u.enrolledCourses || []), course.id] } : u));
+      setCourses(prev => prev.map(c => c.id === course.id ? { ...c, enrolled: c.enrolled + 1 } : c));
+      addNotification(currentUser.id, "enrollment", "Enrollment Confirmed! 🎉", `You have successfully enrolled in ${course.title}.`, "✅");
+      addNotification(currentUser.id, "payment", "Payment Successful 💳", `Payment of ₹${course.fee.toLocaleString()} received. Transaction ID: ${txnId}`, "💳");
+      setLoading(false);
+      setStep(3);
+    }, 2500);
+  };
+
+  return (
+    <div style={{ minHeight: "100vh", padding: "0 0 60px" }}>
+      <div style={{ background: "rgba(255,255,255,0.02)", borderBottom: "1px solid rgba(255,255,255,0.06)", padding: "16px 40px", display: "flex", alignItems: "center", gap: 16 }}>
+        <button onClick={() => navigate("courseDetail", course)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", fontSize: 14 }}>← Back</button>
+        <span style={{ color: "#334155" }}>/</span>
+        <span style={{ fontSize: 14, color: "#94a3b8" }}>Payment</span>
+      </div>
+
+      {step === 3 ? (
+        <div style={{ maxWidth: 500, margin: "80px auto", textAlign: "center", padding: "0 20px" }}>
+          <div style={{ fontSize: 80, marginBottom: 20 }}>🎉</div>
+          <h2 style={{ fontSize: 32, fontWeight: 900, marginBottom: 12 }}>Enrollment Successful!</h2>
+          <p style={{ color: "#94a3b8", marginBottom: 30 }}>You've been enrolled in <strong style={{ color: "#e2e8f0" }}>{course.title}</strong>. A confirmation has been sent to {currentUser.email}.</p>
+          <div className="card" style={{ textAlign: "left", marginBottom: 24 }}>
+            {[["Course", course.title], ["Amount Paid", `₹${course.fee.toLocaleString()}`], ["Payment Method", method], ["Transaction ID", txnId], ["Date", new Date().toLocaleDateString("en-IN")], ["Status", "✅ Success"]].map(([k, v]) => (
+              <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", fontSize: 14 }}>
+                <span style={{ color: "#64748b" }}>{k}</span>
+                <span style={{ fontWeight: 600, color: k === "Status" ? "#10b981" : "#e2e8f0" }}>{v}</span>
+              </div>
+            ))}
+          </div>
+          <button className="btn-primary" onClick={() => navigate("dashboard")} style={{ width: "100%" }}>Go to Dashboard 🚀</button>
+        </div>
+      ) : (
+        <div style={{ maxWidth: 960, margin: "40px auto", padding: "0 20px", display: "grid", gridTemplateColumns: "1fr 340px", gap: 32 }}>
+          {/* Payment Form */}
+          <div>
+            <h2 style={{ fontSize: 28, fontWeight: 800, marginBottom: 24 }}>Complete Payment</h2>
+            {step === 2 && (
+              <div style={{ textAlign: "center", padding: "60px 20px" }}>
+                <div style={{ fontSize: 48, marginBottom: 16, animation: "pulse 1s infinite" }}>⏳</div>
+                <h3 style={{ fontSize: 22, fontWeight: 700 }}>Processing Payment...</h3>
+                <p style={{ color: "#64748b", marginTop: 8 }}>Please don't close this page</p>
+                <div style={{ width: "100%", height: 6, background: "rgba(255,255,255,0.1)", borderRadius: 3, marginTop: 24, overflow: "hidden" }}>
+                  <div style={{ height: "100%", background: "linear-gradient(90deg, #6366f1, #8b5cf6)", borderRadius: 3, animation: "processing 2.5s ease forwards", width: "0%" }} />
+                </div>
+                <style>{`@keyframes processing { to { width: 100%; } }`}</style>
+              </div>
+            )}
+            {step === 1 && (
+              <>
+                <div style={{ display: "flex", gap: 10, marginBottom: 28 }}>
+                  {["UPI", "Card", "Net Banking"].map(m => (
+                    <button key={m} onClick={() => setMethod(m)} style={{ flex: 1, padding: "12px", border: `2px solid ${method === m ? "#6366f1" : "rgba(255,255,255,0.1)"}`, borderRadius: 12, background: method === m ? "rgba(99,102,241,0.1)" : "transparent", color: method === m ? "#818cf8" : "#94a3b8", fontWeight: 700, cursor: "pointer", fontSize: 14, fontFamily: "'Outfit', sans-serif", transition: "all 0.2s" }}>
+                      {m === "UPI" ? "📱" : m === "Card" ? "💳" : "🏦"} {m}
+                    </button>
+                  ))}
+                </div>
+                {method === "UPI" && (
+                  <div className="card">
+                    <h3 style={{ fontWeight: 700, marginBottom: 16 }}>📱 UPI Payment</h3>
+                    <Field label="UPI ID"><input className="input-field" placeholder="yourname@upi" value={upiId} onChange={e => setUpiId(e.target.value)} /></Field>
+                    <div style={{ padding: 16, background: "rgba(99,102,241,0.08)", borderRadius: 12, fontSize: 13, color: "#94a3b8", marginTop: 12 }}>Supported: PhonePe, GPay, Paytm, BHIM</div>
+                  </div>
+                )}
+                {method === "Card" && (
+                  <div className="card">
+                    <h3 style={{ fontWeight: 700, marginBottom: 16 }}>💳 Card Payment</h3>
+                    <Field label="Card Number"><input className="input-field" placeholder="1234 5678 9012 3456" maxLength={19} value={cardNo} onChange={e => setCardNo(e.target.value.replace(/(\d{4})/g, "$1 ").trim())} /></Field>
+                    <Field label="Cardholder Name"><input className="input-field" placeholder="Name on card" value={cardName} onChange={e => setCardName(e.target.value)} /></Field>
+                    <div className="grid-2">
+                      <Field label="Expiry (MM/YY)"><input className="input-field" placeholder="MM/YY" maxLength={5} value={expiry} onChange={e => setExpiry(e.target.value.replace(/(\d{2})(\d)/, "$1/$2"))} /></Field>
+                      <Field label="CVV"><input className="input-field" placeholder="•••" maxLength={3} type="password" value={cvv} onChange={e => setCvv(e.target.value)} /></Field>
+                    </div>
+                  </div>
+                )}
+                {method === "Net Banking" && (
+                  <div className="card">
+                    <h3 style={{ fontWeight: 700, marginBottom: 16 }}>🏦 Net Banking</h3>
+                    <div className="grid-2">
+                      {["SBI", "HDFC", "ICICI", "Axis", "PNB", "Kotak"].map(bank => (
+                        <div key={bank} style={{ padding: "14px", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, cursor: "pointer", textAlign: "center", fontWeight: 600, fontSize: 14, transition: "all 0.2s" }} onMouseEnter={e => e.currentTarget.style.borderColor = "#6366f1"} onMouseLeave={e => e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"}>{bank}</div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div style={{ marginTop: 24, padding: 16, background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)", borderRadius: 12, display: "flex", gap: 10, alignItems: "center" }}>
+                  <span>🔒</span>
+                  <span style={{ fontSize: 13, color: "#94a3b8" }}>Your payment is secured with 256-bit SSL encryption. We never store card details.</span>
+                </div>
+                <button className="btn-primary" style={{ width: "100%", marginTop: 20, padding: 16, fontSize: 16 }} onClick={handlePay}>
+                  🔐 Pay ₹{course.fee.toLocaleString()} Securely
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Order Summary */}
+          <div>
+            <div className="card glow" style={{ position: "sticky", top: 20 }}>
+              <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: 18 }}>Order Summary</h3>
+              <div style={{ padding: 16, background: `${course.color}11`, borderRadius: 12, marginBottom: 20, textAlign: "center", border: `1px solid ${course.color}33` }}>
+                <div style={{ fontSize: 36 }}>{course.image}</div>
+                <div style={{ fontWeight: 700, marginTop: 8 }}>{course.title}</div>
+                <div style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>{course.code} • {course.dept}</div>
+              </div>
+              {[["Duration", course.duration], ["Schedule", course.schedule], ["Credits", `${course.credits} credit hours`], ["Instructor", course.instructor]].map(([k, v]) => (
+                <div key={k} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", fontSize: 13, borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                  <span style={{ color: "#64748b" }}>{k}</span>
+                  <span style={{ fontWeight: 500 }}>{v}</span>
+                </div>
+              ))}
+              <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 8 }}>
+                  <span style={{ color: "#64748b" }}>Course Fee</span><span>₹{course.fee.toLocaleString()}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 8 }}>
+                  <span style={{ color: "#64748b" }}>Platform Fee</span><span style={{ color: "#10b981" }}>FREE</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 16 }}>
+                  <span style={{ color: "#64748b" }}>GST (0%)</span><span>₹0</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 20, fontWeight: 800 }}>
+                  <span>Total</span><span style={{ color: "#818cf8" }}>₹{course.fee.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── DASHBOARD LAYOUT ─────────────────────────────────────────────────────────
+function DashboardLayout({ page, navigate, currentUser, handleLogout, unreadCount, children }) {
+  const isAdmin = currentUser?.role === "admin";
+  const studentLinks = [
+    { icon: "🏠", label: "Dashboard", pg: "dashboard" },
+    { icon: "📚", label: "My Enrollments", pg: "myEnrollments" },
+    { icon: "💳", label: "Payments", pg: "myPayments" },
+    { icon: "👤", label: "My Profile", pg: "myProfile" },
+    { icon: "🔔", label: "Notifications", pg: "notifications", badge: unreadCount },
+  ];
+  const adminLinks = [
+    { icon: "📊", label: "Dashboard", pg: "admin" },
+    { icon: "👥", label: "Manage Users", pg: "adminUsers" },
+    { icon: "📚", label: "Manage Courses", pg: "adminCourses" },
+    { icon: "📋", label: "Enrollments", pg: "adminEnrollments" },
+    { icon: "💰", label: "Payments", pg: "adminPayments" },
+    { icon: "🔔", label: "Notifications", pg: "notifications", badge: unreadCount },
+  ];
+  const links = isAdmin ? adminLinks : studentLinks;
+
+  return (
+    <div style={{ display: "flex", minHeight: "100vh" }}>
+      {/* Sidebar */}
+      <div style={{ width: 260, background: "rgba(255,255,255,0.02)", borderRight: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", position: "sticky", top: 0, height: "100vh", overflow: "auto" }}>
+        <div style={{ padding: "24px 20px", borderBottom: "1px solid rgba(255,255,255,0.06)", display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 36, height: 36, background: "linear-gradient(135deg,#6366f1,#8b5cf6)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🎓</div>
+          <span style={{ fontSize: 18, fontWeight: 800, background: "linear-gradient(135deg, #818cf8, #c4b5fd)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>EduPortal</span>
+        </div>
+        {/* User Info */}
+        <div style={{ padding: "20px", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ width: 44, height: 44, background: "linear-gradient(135deg, #6366f1, #8b5cf6)", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16, flexShrink: 0 }}>{currentUser?.avatar}</div>
+            <div style={{ overflow: "hidden" }}>
+              <div style={{ fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{currentUser?.name}</div>
+              <div style={{ fontSize: 12, color: "#64748b" }}>{isAdmin ? "Administrator" : `${currentUser?.dept}`}</div>
+              {!isAdmin && <div style={{ fontSize: 11, color: "#6366f1" }}>{currentUser?.rollNo}</div>}
+            </div>
+          </div>
+        </div>
+        {/* Nav Links */}
+        <div style={{ padding: "12px", flex: 1 }}>
+          {links.map(link => (
+            <div key={link.pg} className={`sidebar-item ${page === link.pg ? "active" : ""}`} onClick={() => navigate(link.pg)}>
+              <span style={{ fontSize: 18 }}>{link.icon}</span>
+              <span style={{ flex: 1 }}>{link.label}</span>
+              {link.badge > 0 && <span style={{ background: "#ef4444", color: "white", fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 10 }}>{link.badge}</span>}
+            </div>
+          ))}
+          <div className="sidebar-item" style={{ marginTop: 4 }} onClick={() => navigate("browse")}>
+            <span style={{ fontSize: 18 }}>🔍</span><span>Browse Courses</span>
+          </div>
+        </div>
+        <div style={{ padding: "12px 12px 20px" }}>
+          <div className="sidebar-item" style={{ color: "#ef4444" }} onClick={handleLogout}>
+            <span>🚪</span><span>Logout</span>
+          </div>
+        </div>
+      </div>
+      {/* Main */}
+      <div style={{ flex: 1, overflow: "auto", background: "#0a0e1a" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ─── STUDENT DASHBOARD ────────────────────────────────────────────────────────
+function StudentDashboard({ currentUser, enrollments, courses, payments, notifications, navigate }) {
+  const myEnrollments = enrollments.filter(e => e.studentId === currentUser.id);
+  const myPayments = payments.filter(p => p.studentId === currentUser.id);
+  const myNotifs = notifications.filter(n => n.userId === currentUser.id && !n.read);
+  const totalSpent = myPayments.reduce((s, p) => s + p.amount, 0);
+
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ marginBottom: 32 }}>
+        <h1 style={{ fontSize: 30, fontWeight: 800, marginBottom: 6 }}>Good Morning, {currentUser.name.split(" ")[0]}! 👋</h1>
+        <p style={{ color: "#64748b" }}>Here's your academic overview for today</p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid-4" style={{ marginBottom: 32 }}>
+        {[
+          { icon: "📚", label: "Enrolled Courses", value: myEnrollments.length, color: "#6366f1", sub: "Active" },
+          { icon: "💳", label: "Total Paid", value: `₹${totalSpent.toLocaleString()}`, color: "#10b981", sub: "All time" },
+          { icon: "🔔", label: "Notifications", value: myNotifs.length, color: "#f59e0b", sub: "Unread" },
+          { icon: "🎓", label: "Credits Earned", value: myEnrollments.reduce((s, e) => { const c = courses.find(c => c.id === e.courseId); return s + (c?.credits || 0); }, 0), color: "#8b5cf6", sub: "Total credits" },
+        ].map(stat => (
+          <div key={stat.label} className="stat-card" style={{ borderLeft: `3px solid ${stat.color}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+              <div>
+                <div style={{ fontSize: 13, color: "#64748b", marginBottom: 8 }}>{stat.label}</div>
+                <div style={{ fontSize: 28, fontWeight: 800, color: stat.color }}>{stat.value}</div>
+                <div style={{ fontSize: 12, color: "#475569", marginTop: 4 }}>{stat.sub}</div>
+              </div>
+              <div style={{ fontSize: 28 }}>{stat.icon}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: 24 }}>
+        {/* My Courses */}
+        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <h2 style={{ fontSize: 20, fontWeight: 700 }}>My Courses</h2>
+            <button className="btn-secondary" style={{ padding: "6px 14px", fontSize: 12 }} onClick={() => navigate("myEnrollments")}>View All</button>
+          </div>
+          {myEnrollments.length === 0 ? (
+            <div className="card" style={{ textAlign: "center", padding: "40px" }}>
+              <div style={{ fontSize: 40 }}>📚</div>
+              <p style={{ color: "#64748b", marginTop: 12 }}>No courses enrolled yet</p>
+              <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => navigate("browse")}>Browse Courses</button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {myEnrollments.map(enrollment => {
+                const course = courses.find(c => c.id === enrollment.courseId);
+                if (!course) return null;
+                return (
+                  <div key={enrollment.id} className="card" style={{ padding: 20 }}>
+                    <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+                      <div style={{ width: 52, height: 52, background: `${course.color}22`, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, flexShrink: 0, border: `1px solid ${course.color}33` }}>{course.image}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                          <h3 style={{ fontWeight: 700, fontSize: 15 }}>{course.title}</h3>
+                          <span className="badge badge-green">{enrollment.grade !== "-" ? `Grade: ${enrollment.grade}` : "Ongoing"}</span>
+                        </div>
+                        <p style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>{course.code} • {course.instructor}</p>
+                        <div style={{ marginTop: 10 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginBottom: 5 }}>
+                            <span>Progress</span><span>{enrollment.progress}%</span>
+                          </div>
+                          <div className="progress-bar">
+                            <div className="progress-fill" style={{ width: `${enrollment.progress}%`, background: `linear-gradient(90deg, ${course.color}, ${course.color}88)` }} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Recent Notifications */}
+        <div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <h2 style={{ fontSize: 20, fontWeight: 700 }}>Recent Activity</h2>
+            <button className="btn-secondary" style={{ padding: "6px 14px", fontSize: 12 }} onClick={() => navigate("notifications")}>All</button>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {notifications.filter(n => n.userId === currentUser.id).slice(0, 5).map(n => (
+              <div key={n.id} className="card" style={{ padding: 16, borderLeft: n.read ? undefined : "3px solid #6366f1" }}>
+                <div style={{ display: "flex", gap: 12 }}>
+                  <span style={{ fontSize: 22 }}>{n.icon}</span>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{n.title}</div>
+                    <div style={{ fontSize: 12, color: "#64748b", marginTop: 3, lineHeight: 1.4 }}>{n.message.slice(0, 70)}...</div>
+                    <div style={{ fontSize: 11, color: "#475569", marginTop: 5 }}>{n.date}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {notifications.filter(n => n.userId === currentUser.id).length === 0 && <div className="card" style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>No activity yet</div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── MY PROFILE ───────────────────────────────────────────────────────────────
+function MyProfile({ currentUser, setCurrentUser, users, setUsers, showToast, hashPassword }) {
+  const [edit, setEdit] = useState(false);
+  const [form, setForm] = useState({ name: currentUser.name, phone: currentUser.phone, dept: currentUser.dept, semester: currentUser.semester || "1st", bio: currentUser.bio || "", rollNo: currentUser.rollNo || "" });
+  const [pwdForm, setPwdForm] = useState({ current: "", newPwd: "", confirm: "" });
+  const [showPwdSection, setShowPwdSection] = useState(false);
+
+  const saveProfile = () => {
+    const updated = { ...currentUser, ...form };
+    setCurrentUser(updated);
+    setUsers(prev => prev.map(u => u.id === currentUser.id ? updated : u));
+    setEdit(false);
+    showToast("Profile updated! ✅", "success");
+  };
+
+  const changePassword = () => {
+    if (currentUser.passwordHash !== hashPassword(pwdForm.current)) { showToast("Current password incorrect", "error"); return; }
+    if (pwdForm.newPwd.length < 6) { showToast("New password must be 6+ characters", "error"); return; }
+    if (pwdForm.newPwd !== pwdForm.confirm) { showToast("Passwords don't match", "error"); return; }
+    const updated = { ...currentUser, passwordHash: hashPassword(pwdForm.newPwd) };
+    setCurrentUser(updated);
+    setUsers(prev => prev.map(u => u.id === currentUser.id ? updated : u));
+    setPwdForm({ current: "", newPwd: "", confirm: "" });
+    setShowPwdSection(false);
+    showToast("Password changed successfully! 🔐", "success");
+  };
+
+  return (
+    <div style={{ padding: 32, maxWidth: 800, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 800 }}>My Profile</h1>
+        <button className={edit ? "btn-danger" : "btn-primary"} onClick={() => setEdit(!edit)}>{edit ? "Cancel" : "✏️ Edit Profile"}</button>
+      </div>
+
+      <div style={{ display: "flex", gap: 24, marginBottom: 28 }}>
+        {/* Avatar */}
+        <div style={{ textAlign: "center" }}>
+          <div style={{ width: 100, height: 100, background: "linear-gradient(135deg, #6366f1, #8b5cf6)", borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 36, margin: "0 auto 8px" }}>{currentUser.avatar}</div>
+          <div style={{ fontSize: 12, color: "#64748b" }}>Member since {currentUser.joinDate}</div>
+          <span className={`badge ${currentUser.status === "active" ? "badge-green" : "badge-red"}`} style={{ marginTop: 8, display: "inline-block" }}>{currentUser.status}</span>
+        </div>
+        {/* Info */}
+        <div style={{ flex: 1 }}>
+          <h2 style={{ fontSize: 24, fontWeight: 800 }}>{currentUser.name}</h2>
+          <p style={{ color: "#64748b", marginTop: 4 }}>{currentUser.email}</p>
+          <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+            <span className="badge badge-blue">{currentUser.role === "admin" ? "Administrator" : "Student"}</span>
+            <span className="badge badge-orange">{currentUser.dept}</span>
+            {currentUser.rollNo && <span className="badge badge-green">{currentUser.rollNo}</span>}
+          </div>
+          {currentUser.bio && <p style={{ fontSize: 14, color: "#94a3b8", marginTop: 12, lineHeight: 1.6 }}>{currentUser.bio}</p>}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 24 }}>
+        <h3 style={{ fontWeight: 700, marginBottom: 20, fontSize: 18 }}>Personal Information</h3>
+        {edit ? (
+          <>
+            <div className="grid-2">
+              <Field label="Full Name"><input className="input-field" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} /></Field>
+              <Field label="Phone Number"><input className="input-field" value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} /></Field>
+              <Field label="Department">
+                <select className="input-field" value={form.dept} onChange={e => setForm(p => ({ ...p, dept: e.target.value }))}>
+                  {["Computer Science", "Information Technology", "Artificial Intelligence", "Electronics", "Mechanical", "Civil"].map(d => <option key={d}>{d}</option>)}
+                </select>
+              </Field>
+              {currentUser.role !== "admin" && (
+                <Field label="Semester">
+                  <select className="input-field" value={form.semester} onChange={e => setForm(p => ({ ...p, semester: e.target.value }))}>
+                    {["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"].map(s => <option key={s}>{s}</option>)}
+                  </select>
+                </Field>
+              )}
+            </div>
+            <Field label="Bio / About You">
+              <textarea className="input-field" rows={3} placeholder="Tell something about yourself..." value={form.bio} onChange={e => setForm(p => ({ ...p, bio: e.target.value }))} style={{ resize: "vertical" }} />
+            </Field>
+            <button className="btn-primary" onClick={saveProfile}>Save Changes ✅</button>
+          </>
+        ) : (
+          <div className="grid-2">
+            {[["Full Name", currentUser.name], ["Email", currentUser.email], ["Phone", currentUser.phone], ["Department", currentUser.dept], ...(currentUser.role !== "admin" ? [["Semester", currentUser.semester || "-"], ["Roll No.", currentUser.rollNo || "-"]] : [["Role", "Administrator"]])].map(([k, v]) => (
+              <div key={k} style={{ padding: "12px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+                <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>{k}</div>
+                <div style={{ fontWeight: 600 }}>{v}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Change Password */}
+      <div className="card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: showPwdSection ? 20 : 0 }}>
+          <h3 style={{ fontWeight: 700, fontSize: 18 }}>🔐 Change Password</h3>
+          <button className="btn-secondary" style={{ padding: "6px 14px", fontSize: 12 }} onClick={() => setShowPwdSection(!showPwdSection)}>{showPwdSection ? "Cancel" : "Change"}</button>
+        </div>
+        {showPwdSection && (
+          <div>
+            <Field label="Current Password"><input className="input-field" type="password" value={pwdForm.current} onChange={e => setPwdForm(p => ({ ...p, current: e.target.value }))} /></Field>
+            <div className="grid-2">
+              <Field label="New Password"><input className="input-field" type="password" value={pwdForm.newPwd} onChange={e => setPwdForm(p => ({ ...p, newPwd: e.target.value }))} /></Field>
+              <Field label="Confirm New Password"><input className="input-field" type="password" value={pwdForm.confirm} onChange={e => setPwdForm(p => ({ ...p, confirm: e.target.value }))} /></Field>
+            </div>
+            <div style={{ padding: "10px 14px", background: "rgba(99,102,241,0.08)", borderRadius: 10, fontSize: 12, color: "#94a3b8", marginBottom: 16 }}>🔒 Passwords are hashed using secure encryption before storage</div>
+            <button className="btn-primary" onClick={changePassword}>Update Password 🔐</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── MY ENROLLMENTS ───────────────────────────────────────────────────────────
+function MyEnrollments({ currentUser, enrollments, courses, navigate }) {
+  const myEnrollments = enrollments.filter(e => e.studentId === currentUser.id);
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 24 }}>My Enrollments</h1>
+      {myEnrollments.length === 0 ? (
+        <div className="card" style={{ textAlign: "center", padding: "60px" }}>
+          <div style={{ fontSize: 48 }}>📚</div>
+          <p style={{ color: "#64748b", marginTop: 12 }}>You haven't enrolled in any courses yet</p>
+          <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => navigate("browse")}>Browse Courses</button>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {myEnrollments.map(enrollment => {
+            const course = courses.find(c => c.id === enrollment.courseId);
+            if (!course) return null;
+            return (
+              <div key={enrollment.id} className="card" style={{ padding: 24 }}>
+                <div style={{ display: "flex", gap: 20, alignItems: "flex-start" }}>
+                  <div style={{ width: 72, height: 72, background: `${course.color}22`, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, flexShrink: 0, border: `1px solid ${course.color}33` }}>{course.image}</div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                      <div>
+                        <h3 style={{ fontWeight: 800, fontSize: 18 }}>{course.title}</h3>
+                        <p style={{ color: "#64748b", fontSize: 14, marginTop: 2 }}>{course.code} • {course.instructor} • {course.dept}</p>
+                      </div>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        {enrollment.grade !== "-" && <span className="badge badge-green">Grade: {enrollment.grade}</span>}
+                        <span className="badge badge-blue">{enrollment.status}</span>
+                      </div>
+                    </div>
+                    <div className="grid-4" style={{ marginTop: 16, gap: 10 }}>
+                      {[["📅", "Enrolled", enrollment.enrollDate], ["⏱️", "Duration", course.duration], ["📆", "Schedule", course.schedule], ["🎓", "Credits", `${course.credits} hrs`]].map(([icon, label, value]) => (
+                        <div key={label} style={{ background: "rgba(255,255,255,0.03)", borderRadius: 10, padding: "10px 12px" }}>
+                          <div style={{ fontSize: 11, color: "#64748b", marginBottom: 3 }}>{icon} {label}</div>
+                          <div style={{ fontSize: 13, fontWeight: 600 }}>{value}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ marginTop: 16 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#64748b", marginBottom: 6 }}>
+                        <span>Course Progress</span><span style={{ fontWeight: 700, color: "#818cf8" }}>{enrollment.progress}%</span>
+                      </div>
+                      <div className="progress-bar">
+                        <div className="progress-fill" style={{ width: `${enrollment.progress}%`, background: `linear-gradient(90deg, ${course.color}, ${course.color}88)` }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── MY PAYMENTS ──────────────────────────────────────────────────────────────
+function MyPayments({ currentUser, payments, courses }) {
+  const myPayments = payments.filter(p => p.studentId === currentUser.id);
+  const total = myPayments.reduce((s, p) => s + p.amount, 0);
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 8 }}>Payment History</h1>
+      <p style={{ color: "#64748b", marginBottom: 24 }}>Total spent: <strong style={{ color: "#818cf8" }}>₹{total.toLocaleString()}</strong></p>
+      {myPayments.length === 0 ? (
+        <div className="card" style={{ textAlign: "center", padding: "60px", color: "#64748b" }}><div style={{ fontSize: 48 }}>💳</div><p style={{ marginTop: 12 }}>No payments yet</p></div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {myPayments.map(payment => {
+            const course = courses.find(c => c.id === payment.courseId);
+            return (
+              <div key={payment.id} className="card" style={{ padding: 20 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+                  <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+                    <div style={{ width: 48, height: 48, background: "rgba(16,185,129,0.1)", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>💳</div>
+                    <div>
+                      <div style={{ fontWeight: 700 }}>{course?.title || "Unknown Course"}</div>
+                      <div style={{ fontSize: 13, color: "#64748b", marginTop: 2 }}>{course?.code} • {payment.method} • {payment.date}</div>
+                      <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>TxnID: {payment.txnId}</div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <div style={{ fontSize: 22, fontWeight: 800, color: "#10b981" }}>₹{payment.amount.toLocaleString()}</div>
+                    <span className="badge badge-green" style={{ marginTop: 4, display: "inline-block" }}>✅ {payment.status}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── NOTIFICATIONS ────────────────────────────────────────────────────────────
+function NotificationsPage({ notifications, setNotifications, currentUser }) {
+  const myNotifs = notifications.filter(n => n.userId === currentUser.id);
+  const markAll = () => setNotifications(prev => prev.map(n => n.userId === currentUser.id ? { ...n, read: true } : n));
+  const markOne = (id) => setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+        <div>
+          <h1 style={{ fontSize: 28, fontWeight: 800 }}>Notifications</h1>
+          <p style={{ color: "#64748b", marginTop: 4 }}>{myNotifs.filter(n => !n.read).length} unread messages</p>
+        </div>
+        {myNotifs.some(n => !n.read) && <button className="btn-secondary" style={{ padding: "8px 16px", fontSize: 13 }} onClick={markAll}>Mark All Read</button>}
+      </div>
+      {myNotifs.length === 0 ? (
+        <div className="card" style={{ textAlign: "center", padding: "60px", color: "#64748b" }}><div style={{ fontSize: 48 }}>🔔</div><p style={{ marginTop: 12 }}>No notifications yet</p></div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {myNotifs.map(n => (
+            <div key={n.id} className="card" style={{ padding: 20, borderLeft: n.read ? "1px solid rgba(255,255,255,0.08)" : "3px solid #6366f1", cursor: "pointer" }} onClick={() => markOne(n.id)}>
+              <div style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+                <div style={{ width: 44, height: 44, background: n.type === "payment" ? "rgba(16,185,129,0.1)" : n.type === "enrollment" ? "rgba(99,102,241,0.1)" : "rgba(245,158,11,0.1)", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>{n.icon}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between" }}>
+                    <h3 style={{ fontWeight: 700, fontSize: 15 }}>{n.title}</h3>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      {!n.read && <span style={{ width: 8, height: 8, background: "#6366f1", borderRadius: "50%", display: "inline-block" }} />}
+                      <span style={{ fontSize: 12, color: "#475569" }}>{n.date}</span>
+                    </div>
+                  </div>
+                  <p style={{ fontSize: 14, color: "#94a3b8", marginTop: 5, lineHeight: 1.5 }}>{n.message}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── ADMIN DASHBOARD ──────────────────────────────────────────────────────────
+function AdminDashboard({ users, courses, enrollments, payments, navigate }) {
+  const students = users.filter(u => u.role === "student");
+  const totalRevenue = payments.reduce((s, p) => s + p.amount, 0);
+  const recentEnrollments = enrollments.slice(-5).reverse();
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 24 }}>Admin Dashboard</h1>
+      <div className="grid-4" style={{ marginBottom: 28 }}>
+        {[
+          { icon: "👥", label: "Total Students", value: students.length, color: "#6366f1", action: () => navigate("adminUsers") },
+          { icon: "📚", label: "Total Courses", value: courses.length, color: "#8b5cf6", action: () => navigate("adminCourses") },
+          { icon: "📋", label: "Enrollments", value: enrollments.length, color: "#06b6d4", action: () => navigate("adminEnrollments") },
+          { icon: "💰", label: "Total Revenue", value: `₹${totalRevenue.toLocaleString()}`, color: "#10b981", action: () => navigate("adminPayments") },
+        ].map(stat => (
+          <div key={stat.label} className="stat-card" style={{ borderLeft: `3px solid ${stat.color}`, cursor: "pointer" }} onClick={stat.action}>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <div>
+                <div style={{ fontSize: 13, color: "#64748b", marginBottom: 8 }}>{stat.label}</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: stat.color }}>{stat.value}</div>
+              </div>
+              <div style={{ fontSize: 28 }}>{stat.icon}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+        {/* Course Overview */}
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+            <h3 style={{ fontWeight: 700 }}>Course Enrollment</h3>
+            <button className="btn-secondary" style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => navigate("adminCourses")}>Manage</button>
+          </div>
+          {courses.map(c => (
+            <div key={c.id} style={{ padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 6 }}>
+                <span>{c.image} {c.title}</span>
+                <span style={{ color: "#64748b" }}>{c.enrolled}/{c.seats}</span>
+              </div>
+              <div className="progress-bar">
+                <div className="progress-fill" style={{ width: `${c.enrolled / c.seats * 100}%`, background: c.color }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Recent Enrollments */}
+        <div className="card">
+          <h3 style={{ fontWeight: 700, marginBottom: 16 }}>Recent Enrollments</h3>
+          {recentEnrollments.map(e => {
+            const student = users.find(u => u.id === e.studentId);
+            const course = courses.find(c => c.id === e.courseId);
+            return (
+              <div key={e.id} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.05)", alignItems: "center" }}>
+                <div style={{ width: 36, height: 36, background: "linear-gradient(135deg,#6366f1,#8b5cf6)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>{student?.avatar}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{student?.name}</div>
+                  <div style={{ fontSize: 12, color: "#64748b" }}>{course?.title}</div>
+                </div>
+                <div style={{ fontSize: 12, color: "#475569" }}>{e.enrollDate}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div style={{ marginTop: 24, display: "flex", gap: 12 }}>
+        <button className="btn-primary" onClick={() => navigate("addCourse")}>+ Add New Course</button>
+        <button className="btn-secondary" onClick={() => navigate("adminUsers")}>Manage Users</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── ADMIN USERS ──────────────────────────────────────────────────────────────
+function AdminUsers({ users, setUsers, showToast }) {
+  const [search, setSearch] = useState("");
+  const filtered = users.filter(u => u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase()));
+  const toggleStatus = (id) => {
+    setUsers(prev => prev.map(u => u.id === id ? { ...u, status: u.status === "active" ? "inactive" : "active" } : u));
+    showToast("User status updated", "success");
+  };
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 800 }}>Manage Users</h1>
+      </div>
+      <div style={{ marginBottom: 20 }}>
+        <input className="input-field" placeholder="🔍 Search users..." value={search} onChange={e => setSearch(e.target.value)} style={{ maxWidth: 400 }} />
+      </div>
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <table>
+          <thead><tr><th>User</th><th>Role</th><th>Department</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            {filtered.map(user => (
+              <tr key={user.id}>
+                <td>
+                  <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                    <div style={{ width: 36, height: 36, background: "linear-gradient(135deg,#6366f1,#8b5cf6)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>{user.avatar}</div>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{user.name}</div>
+                      <div style={{ fontSize: 12, color: "#64748b" }}>{user.email}</div>
+                    </div>
+                  </div>
+                </td>
+                <td><span className={`badge ${user.role === "admin" ? "badge-orange" : "badge-blue"}`}>{user.role}</span></td>
+                <td style={{ color: "#94a3b8", fontSize: 13 }}>{user.dept}</td>
+                <td style={{ color: "#94a3b8", fontSize: 13 }}>{user.phone}</td>
+                <td><span className={`badge ${user.status === "active" ? "badge-green" : "badge-red"}`}>{user.status}</span></td>
+                <td>
+                  <button onClick={() => toggleStatus(user.id)} style={{ background: user.status === "active" ? "rgba(239,68,68,0.1)" : "rgba(16,185,129,0.1)", border: "none", color: user.status === "active" ? "#ef4444" : "#10b981", padding: "5px 12px", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600, fontFamily: "'Outfit', sans-serif" }}>
+                    {user.status === "active" ? "Deactivate" : "Activate"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ─── ADMIN COURSES ────────────────────────────────────────────────────────────
+function AdminCourses({ courses, navigate, setCourses, showToast }) {
+  const deleteCourse = (id) => {
+    if (window.confirm("Delete this course?")) {
+      setCourses(prev => prev.filter(c => c.id !== id));
+      showToast("Course deleted", "success");
+    }
+  };
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 800 }}>Manage Courses</h1>
+        <button className="btn-primary" onClick={() => navigate("addCourse")}>+ Add Course</button>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {courses.map(c => (
+          <div key={c.id} className="card" style={{ padding: 20 }}>
+            <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+              <div style={{ width: 56, height: 56, background: `${c.color}22`, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, flexShrink: 0, border: `1px solid ${c.color}33` }}>{c.image}</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                  <div>
+                    <h3 style={{ fontWeight: 700 }}>{c.title}</h3>
+                    <p style={{ fontSize: 13, color: "#64748b" }}>{c.code} • {c.instructor} • {c.dept}</p>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span className="badge badge-blue">{c.level}</span>
+                    <span style={{ fontWeight: 700, color: "#818cf8" }}>₹{c.fee.toLocaleString()}</span>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 10, marginTop: 12, alignItems: "center", flexWrap: "wrap" }}>
+                  <div style={{ flex: 1, minWidth: 160 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginBottom: 5 }}>
+                      <span>Seats: {c.enrolled}/{c.seats}</span>
+                      <span>{Math.round(c.enrolled / c.seats * 100)}%</span>
+                    </div>
+                    <div className="progress-bar">
+                      <div className="progress-fill" style={{ width: `${c.enrolled / c.seats * 100}%`, background: c.color }} />
+                    </div>
+                  </div>
+                  <button className="btn-secondary" style={{ padding: "6px 14px", fontSize: 12 }} onClick={() => navigate("editCourse", c)}>✏️ Edit</button>
+                  <button className="btn-danger" style={{ padding: "6px 14px" }} onClick={() => deleteCourse(c.id)}>🗑️ Delete</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── ADD/EDIT COURSE ──────────────────────────────────────────────────────────
+function AddEditCourse({ navigate, courses, setCourses, selectedCourse, showToast, mode }) {
+  const [form, setForm] = useState(mode === "edit" && selectedCourse ? {
+    title: selectedCourse.title, code: selectedCourse.code, dept: selectedCourse.dept, instructor: selectedCourse.instructor, duration: selectedCourse.duration, credits: selectedCourse.credits, fee: selectedCourse.fee, seats: selectedCourse.seats, schedule: selectedCourse.schedule, description: selectedCourse.description, level: selectedCourse.level, category: selectedCourse.category, image: selectedCourse.image, color: selectedCourse.color,
+  } : { title: "", code: "", dept: "Computer Science", instructor: "", duration: "", credits: 3, fee: "", seats: 30, schedule: "", description: "", level: "Intermediate", category: "Core", image: "📚", color: "#6366f1" });
+
+  const emojis = ["💻", "🧠", "🌐", "🗄️", "☁️", "🔐", "📊", "🔬", "⚡", "🎯", "📱", "🏗️"];
+
+  const handleSave = () => {
+    if (!form.title || !form.code || !form.instructor || !form.fee) { showToast("Fill required fields", "error"); return; }
+    if (mode === "add") {
+      const newCourse = { ...form, id: Date.now(), enrolled: 0, credits: Number(form.credits), fee: Number(form.fee), seats: Number(form.seats), syllabus: ["Week 1-2: Introduction", "Week 3-4: Core Concepts", "Week 5-8: Advanced Topics", "Week 9-12: Projects & Applications"] };
+      setCourses(prev => [...prev, newCourse]);
+      showToast("Course added successfully! ✅", "success");
+    } else {
+      setCourses(prev => prev.map(c => c.id === selectedCourse.id ? { ...c, ...form, credits: Number(form.credits), fee: Number(form.fee), seats: Number(form.seats) } : c));
+      showToast("Course updated! ✅", "success");
+    }
+    navigate("adminCourses");
+  };
+
+  return (
+    <div style={{ padding: 32, maxWidth: 800, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 28 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 800 }}>{mode === "add" ? "Add New Course" : "Edit Course"}</h1>
+        <button className="btn-secondary" onClick={() => navigate("adminCourses")}>← Back</button>
+      </div>
+      <div className="card">
+        <div className="grid-2">
+          <Field label="Course Title *"><input className="input-field" placeholder="e.g. Machine Learning Fundamentals" value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} /></Field>
+          <Field label="Course Code *"><input className="input-field" placeholder="e.g. CS301" value={form.code} onChange={e => setForm(p => ({ ...p, code: e.target.value }))} /></Field>
+          <Field label="Department">
+            <select className="input-field" value={form.dept} onChange={e => setForm(p => ({ ...p, dept: e.target.value }))}>
+              {["Computer Science", "Information Technology", "Artificial Intelligence", "Electronics", "Mechanical", "Civil"].map(d => <option key={d}>{d}</option>)}
+            </select>
+          </Field>
+          <Field label="Instructor *"><input className="input-field" placeholder="Dr. / Prof. Name" value={form.instructor} onChange={e => setForm(p => ({ ...p, instructor: e.target.value }))} /></Field>
+          <Field label="Duration"><input className="input-field" placeholder="e.g. 14 weeks" value={form.duration} onChange={e => setForm(p => ({ ...p, duration: e.target.value }))} /></Field>
+          <Field label="Schedule"><input className="input-field" placeholder="e.g. Mon/Wed 10:00 AM" value={form.schedule} onChange={e => setForm(p => ({ ...p, schedule: e.target.value }))} /></Field>
+          <Field label="Credits">
+            <select className="input-field" value={form.credits} onChange={e => setForm(p => ({ ...p, credits: e.target.value }))}>
+              {[1, 2, 3, 4, 5].map(n => <option key={n}>{n}</option>)}
+            </select>
+          </Field>
+          <Field label="Course Fee (₹) *"><input className="input-field" type="number" placeholder="4999" value={form.fee} onChange={e => setForm(p => ({ ...p, fee: e.target.value }))} /></Field>
+          <Field label="Total Seats"><input className="input-field" type="number" value={form.seats} onChange={e => setForm(p => ({ ...p, seats: e.target.value }))} /></Field>
+          <Field label="Level">
+            <select className="input-field" value={form.level} onChange={e => setForm(p => ({ ...p, level: e.target.value }))}>
+              {["Beginner", "Intermediate", "Advanced"].map(l => <option key={l}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="Category">
+            <select className="input-field" value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))}>
+              {["Core", "Elective", "Lab"].map(c => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          <Field label="Color">
+            <input type="color" value={form.color} onChange={e => setForm(p => ({ ...p, color: e.target.value }))} style={{ width: "100%", height: 44, background: "transparent", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 12, cursor: "pointer" }} />
+          </Field>
+        </div>
+        <Field label="Course Icon">
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {emojis.map(e => (
+              <button key={e} onClick={() => setForm(p => ({ ...p, image: e }))} style={{ width: 44, height: 44, fontSize: 24, background: form.image === e ? "rgba(99,102,241,0.2)" : "rgba(255,255,255,0.05)", border: form.image === e ? "2px solid #6366f1" : "1px solid rgba(255,255,255,0.1)", borderRadius: 10, cursor: "pointer", transition: "all 0.2s" }}>{e}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Course Description">
+          <textarea className="input-field" rows={4} placeholder="Describe what students will learn..." value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} style={{ resize: "vertical" }} />
+        </Field>
+        <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+          <button className="btn-primary" onClick={handleSave}>{mode === "add" ? "✅ Add Course" : "✅ Save Changes"}</button>
+          <button className="btn-secondary" onClick={() => navigate("adminCourses")}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── ADMIN PAYMENTS ───────────────────────────────────────────────────────────
+function AdminPayments({ payments, users, courses }) {
+  const total = payments.reduce((s, p) => s + p.amount, 0);
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 800 }}>Payment Records</h1>
+        <p style={{ color: "#64748b", marginTop: 4 }}>Total Revenue: <strong style={{ color: "#10b981", fontSize: 20 }}>₹{total.toLocaleString()}</strong></p>
+      </div>
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <table>
+          <thead><tr><th>Student</th><th>Course</th><th>Amount</th><th>Method</th><th>Date</th><th>Status</th><th>TxnID</th></tr></thead>
+          <tbody>
+            {payments.map(p => {
+              const student = users.find(u => u.id === p.studentId);
+              const course = courses.find(c => c.id === p.courseId);
+              return (
+                <tr key={p.id}>
+                  <td>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                      <div style={{ width: 32, height: 32, background: "linear-gradient(135deg,#6366f1,#8b5cf6)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 13 }}>{student?.avatar}</div>
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{student?.name}</div>
+                        <div style={{ fontSize: 11, color: "#64748b" }}>{student?.email}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td style={{ fontSize: 13 }}>{course?.title || "—"}</td>
+                  <td style={{ fontWeight: 700, color: "#10b981" }}>₹{p.amount.toLocaleString()}</td>
+                  <td><span className="badge badge-blue">{p.method}</span></td>
+                  <td style={{ fontSize: 13, color: "#94a3b8" }}>{p.date}</td>
+                  <td><span className="badge badge-green">✅ {p.status}</span></td>
+                  <td style={{ fontSize: 11, color: "#64748b", fontFamily: "monospace" }}>{p.txnId}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ─── ADMIN ENROLLMENTS ────────────────────────────────────────────────────────
+function AdminEnrollments({ enrollments, users, courses }) {
+  return (
+    <div style={{ padding: 32, animation: "fadeIn 0.4s ease" }}>
+      <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 24 }}>All Enrollments ({enrollments.length})</h1>
+      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+        <table>
+          <thead><tr><th>Student</th><th>Course</th><th>Enrolled On</th><th>Progress</th><th>Grade</th><th>Status</th></tr></thead>
+          <tbody>
+            {enrollments.map(e => {
+              const student = users.find(u => u.id === e.studentId);
+              const course = courses.find(c => c.id === e.courseId);
+              return (
+                <tr key={e.id}>
+                  <td>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                      <div style={{ width: 32, height: 32, background: "linear-gradient(135deg,#6366f1,#8b5cf6)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 13 }}>{student?.avatar}</div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{student?.name}</div>
+                    </div>
+                  </td>
+                  <td>
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{course?.title}</div>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>{course?.code}</div>
+                    </div>
+                  </td>
+                  <td style={{ fontSize: 13, color: "#94a3b8" }}>{e.enrollDate}</td>
+                  <td>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 120 }}>
+                      <div className="progress-bar" style={{ flex: 1 }}>
+                        <div className="progress-fill" style={{ width: `${e.progress}%`, background: course?.color || "#6366f1" }} />
+                      </div>
+                      <span style={{ fontSize: 12, color: "#94a3b8" }}>{e.progress}%</span>
+                    </div>
+                  </td>
+                  <td><span className={`badge ${e.grade !== "-" ? "badge-green" : "badge-orange"}`}>{e.grade}</span></td>
+                  <td><span className="badge badge-blue">{e.status}</span></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ─── FIELD HELPER ─────────────────────────────────────────────────────────────
+function Field({ label, children, error }) {
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <label>{label}</label>
+      {children}
+      {error && <p style={{ color: "#ef4444", fontSize: 12, marginTop: 4 }}>⚠️ {error}</p>}
+    </div>
+  );
+}
